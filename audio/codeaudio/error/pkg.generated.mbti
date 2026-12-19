@@ -20,6 +20,7 @@ pub(all) suberror CodeAudioError {
   InvalidQuantCode(Int32)
   FrameCountMismatch(Int32, Int32)
   SampleCountMismatch(Int32, Int32)
+  InvalidOption(String)
   SelfCheckFailed(String)
 }
 pub fn CodeAudioError::code(Self) -> String

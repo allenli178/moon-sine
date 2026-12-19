@@ -1,0 +1,34 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "allenli178/moon-sine/audio/codeaudio/encode"
+
+import {
+  "allenli178/moon-sine/audio/codeaudio/error",
+  "allenli178/moon-sine/audio/codeaudio/profile",
+  "allenli178/moon-sine/audio/pcm",
+}
+
+// Values
+pub fn encode_metadata(@pcm.Pcm, options? : EncodeOptions) -> String raise @error.CodeAudioError
+
+pub fn encode_svg(@pcm.Pcm, String, options? : EncodeOptions) -> String raise @error.CodeAudioError
+
+pub fn inject_metadata(String, String) -> String raise @error.CodeAudioError
+
+// Errors
+
+// Types and methods
+pub(all) struct EncodeOptions {
+  sample_rate : Int32
+  hop : Int32
+  q_levels : Int32
+  noise : @profile.NoiseMode
+  max_run : Int32
+  max_coefficients_per_frame : Int32
+  gain_step_db : Double
+  apply_peak_limit : Bool
+}
+pub fn EncodeOptions::default() -> Self
+
+// Type aliases
+
+// Traits

@@ -17,6 +17,7 @@ pub(all) suberror CodeAudioError {
   InvalidQuantCode(Int32)
   FrameCountMismatch(Int32, Int32)
   SampleCountMismatch(Int32, Int32)
+  InvalidOption(String)
   SelfCheckFailed(String)
 }
 
@@ -69,6 +70,7 @@ pub fn CodeAudioError::code(self : CodeAudioError) -> String {
     InvalidQuantCode(_) => "InvalidQuantCode"
     FrameCountMismatch(_, _) => "FrameCountMismatch"
     SampleCountMismatch(_, _) => "SampleCountMismatch"
+    InvalidOption(_) => "InvalidOption"
     SelfCheckFailed(_) => "SelfCheckFailed"
   }
 }
@@ -96,6 +98,7 @@ pub fn CodeAudioError::message(self : CodeAudioError) -> String {
       "declared frame count \{expected} does not match metadata rows \{actual}"
     SampleCountMismatch(expected, actual) =>
       "declared sample count \{expected} does not match duration \{actual}"
+    InvalidOption(detail) => "invalid encode option: \{detail}"
     SelfCheckFailed(detail) => "self check failed: \{detail}"
   }
 }
