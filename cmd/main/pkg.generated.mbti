@@ -1,0 +1,17 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "allenli178/moon-sine/cmd/main"
+
+// Values
+
+// Errors
+pub(all) suberror CliError {
+  Help
+  Bad(String)
+}
+
+// Types and methods
+type CliOptions
+
+// Type aliases
+
+// Traits

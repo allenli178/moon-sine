@@ -1,5 +1,20 @@
-// import {
-//   "allenli178/moon-sine" @lib,
-// }
+import {
+  "allenli178/moon-sine/audio/pcm",
+  "allenli178/moon-sine/audio/codeaudio/decode",
+  "allenli178/moon-sine/audio/codeaudio/model",
+  "allenli178/moon-sine/audio/codeaudio/error" @ca_error,
+  "allenli178/moon-sine/audio/container/wav",
+  "moonbitlang/core/buffer",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+  "moonbitlang/core/async/stdio",
+}
+
+#cfg(any(target="native", target="wasm"))
+import {
+  "moonbitlang/core/async/fs",
+}
+
+supported_targets = "native+wasm"
 
 pkgtype(kind: "executable")
