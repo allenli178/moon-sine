@@ -50,12 +50,50 @@ test "decode-dequant-frame-hop512-dense" (b : @bench.T) {
 
 ///|
 test "decode-imdct-ola-frame-hop512" (b : @bench.T) {
-  let basis = @dsp.mdct_basis(512)
+  let plan = @dsp.MdctPlan::new(512)
+  let window = @dsp.sine_window(1024)
   let amplitudes = FixedArray::make(512, 1.0)
   let mix : FixedArray[Float] = FixedArray::make(2048 + 1536, 0.0)
   b.bench(
     name="decode-imdct-ola-frame-hop512",
+    fn() { @dsp.overlap_add_frame_fft(mix, 512, amplitudes, plan, window) },
+    count=20,
+  )
+}
+
+///|
+test "decode-imdct-ola-frame-hop512-naive" (b : @bench.T) {
+  let basis = @dsp.mdct_basis(512)
+  let amplitudes = FixedArray::make(512, 1.0)
+  let mix : FixedArray[Float] = FixedArray::make(2048 + 1536, 0.0)
+  b.bench(
+    name="decode-imdct-ola-frame-hop512-naive",
     fn() { @dsp.overlap_add_frame(mix, 512, amplitudes, basis) },
+    count=20,
+  )
+}
+
+///|
+test "decode-imdct-ola-frame-hop1536" (b : @bench.T) {
+  let plan = @dsp.MdctPlan::new(1536)
+  let window = @dsp.sine_window(3072)
+  let amplitudes = FixedArray::make(1536, 1.0)
+  let mix : FixedArray[Float] = FixedArray::make(4096 + 2 * 1536, 0.0)
+  b.bench(
+    name="decode-imdct-ola-frame-hop1536",
+    fn() { @dsp.overlap_add_frame_fft(mix, 1536, amplitudes, plan, window) },
+    count=20,
+  )
+}
+
+///|
+test "decode-imdct-ola-frame-hop1536-naive" (b : @bench.T) {
+  let window = @dsp.sine_window(3072)
+  let amplitudes = FixedArray::make(1536, 1.0)
+  let mix : FixedArray[Float] = FixedArray::make(4096 + 2 * 1536, 0.0)
+  b.bench(
+    name="decode-imdct-ola-frame-hop1536-naive",
+    fn() { @dsp.overlap_add_frame_streaming(mix, 1536, amplitudes, window) },
     count=20,
   )
 }

@@ -17,9 +17,22 @@ fn bench_signal(hop : Int32, frames : Int32) -> FixedArray[Double] {
 test "encode-mdct-frame-hop512" (b : @bench.T) {
   let hop = 512
   let window = @dsp.sine_window(2 * hop)
+  let plan = @dsp.MdctPlan::new(hop)
   let signal = bench_signal(hop, 64)
   b.bench(
     name="encode-mdct-frame-hop512",
+    fn() { let _ = analyze_frame_fft(signal, 0, window, plan) },
+    count=20,
+  )
+}
+
+///|
+test "encode-mdct-frame-hop512-naive" (b : @bench.T) {
+  let hop = 512
+  let window = @dsp.sine_window(2 * hop)
+  let signal = bench_signal(hop, 64)
+  b.bench(
+    name="encode-mdct-frame-hop512-naive",
     fn() { let _ = analyze_frame(signal, 0, window, hop) },
     count=20,
   )

@@ -61,6 +61,26 @@ test "decode-dense-60s" (b : @bench.T) {
 }
 
 ///|
+/// FFT 合成路径（`--synthesis fast`）的吞吐，用来和默认的逐 bin f32
+/// 路径（`decode-dense-60s` / `decode-dense-hop1536-10s`）直接对照。
+fn fast_decode_options() -> @decode.DecodeOptions {
+  {
+    ..@decode.DecodeOptions::default(),
+    synthesis: @decode.SynthesisMode::Fast,
+  }
+}
+
+///|
+test "decode-dense-60s-fft" (b : @bench.T) {
+  let svg = @fixtures.dense_svg(bench_rate, 512, 960000)
+  b.bench(
+    name="decode-dense-60s-fft",
+    fn() { let _ = try! @decode.decode_svg(svg, options=fast_decode_options()) },
+    count=3,
+  )
+}
+
+///|
 test "probe-dense-10s" (b : @bench.T) {
   let svg = @fixtures.dense_svg(bench_rate, 512, 160000)
   b.bench(
@@ -126,6 +146,16 @@ test "decode-dense-hop1536-10s" (b : @bench.T) {
   b.bench(
     name="decode-dense-hop1536-10s",
     fn() { let _ = try! @decode.decode_svg(svg) },
+    count=5,
+  )
+}
+
+///|
+test "decode-dense-hop1536-10s-fft" (b : @bench.T) {
+  let svg = @fixtures.dense_svg(bench_rate, 1536, 160000)
+  b.bench(
+    name="decode-dense-hop1536-10s-fft",
+    fn() { let _ = try! @decode.decode_svg(svg, options=fast_decode_options()) },
     count=5,
   )
 }
