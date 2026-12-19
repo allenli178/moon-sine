@@ -111,9 +111,28 @@ basis[k][r]= w[r] * cos(pi * (k + 0.5) / N * (r + 0.5 + N/2))
 mix[t*N+r] += amplitude[k] * basis[k][r]
 ```
 
-`N = hop`，`r = 0..2N-1`。每次累加都显式回到 f32：
-`mix[i] = fround(mix[i] + amplitude * basis)`，与 JS `Math.fround` 一致。
-余弦值按 JS 的递推生成（`current/next` 差分），不是逐点调用 `cos`。
+`N = hop`，`r = 0..2N-1`。官方 JS 解码器在每次累加后显式回到 f32：
+`mix[i] = fround(mix[i] + amplitude * basis)`；余弦值按 JS 的递推生成
+（`current/next` 差分），不是逐点调用 `cos`。
+
+本仓同时实现了 **FFT 等价路径**（`audio/dsp/fft.mbt`）：MDCT/IMDCT 改写成
+
+```text
+X[k] = Re{ e^{iθ_k} · Σ_r (x[r]·e^{iπr/M})·e^{i2πkr/M} },  θ_k = π(k+0.5)(N+1)/M
+y[r] = Re{ e^{iπr/M} · Σ_{k<N} (X[k]·e^{iθ_k})·e^{i2πkr/M} },  M = 2N
+```
+
+即一次 M 点复数 FFT 加前后旋转，与上面的余弦定义在 1e-12 量级内一致
+（白盒测试 `audio/dsp/fft_wbtest.mbt` 对 10 个允许 hop 逐点对拍）。
+
+- 解码：`DecodeOptions.synthesis` 默认 `BitExact`（逐 bin f32，逐比特
+  一致），`Fast` 走 FFT（`--synthesis fast`）。两者差别只在求和顺序：
+  官方实现逐 bin 累加，FFT 版本整帧算完后每样本每帧回写一次 f32。
+  峰值语义、每步回 f32、无 `2/N` 归一化都不变。`Fast` 与官方 JS 的残差
+  是参考实现自身的 f32 累加噪声（最坏 30 ULP，见 7.1/7.2）。
+- 编码：分析 MDCT 已默认走 FFT（编码端没有外部逐比特契约）。
+
+`audio/dsp/mdct.mbt` 保留原 O(N²) 余弦实现，作为解码默认路径与对拍参考。
 
 ### Q4 peak 限幅语义
 
@@ -131,7 +150,7 @@ mix[t*N+r] += amplitude[k] * basis[k][r]
 | Q3 | 允许的 hop/rate | hop 10 个固定值；rate 仅 16000/24000 |
 | Q4 | band 边界公式 | `clamp(0, hop, ceil(hz*2*hop/rate - 0.5))`，11 band / 12 边界 |
 | Q5 | 噪声随机数与分布 | xorshift32，seed 73421，按帧→band→bin 消耗；`[-1,1)`；乘 `sqrt(3)` |
-| Q6 | IMDCT 归一化 | 无 `2/N`；f32 逐次累加；递推余弦 |
+| Q6 | IMDCT 归一化 | 无 `2/N`；逐 bin f32 回写为默认，FFT 等价路径可选 |
 | Q7 | 帧数与 OLA | 合成帧数 `ceil(samples/hop)+1`；写到 `t*hop`；丢弃前 `hop` 个样本 |
 | Q8 | peak 语义 | 峰值超阈值时整体缩放；阈值仅 0 / 0.99 |
 | Q9 | duration/samples | 相对误差 ≤ 0.002；samples 上限 1,440,000 |
@@ -154,7 +173,8 @@ pub fn wav_decode(Bytes, options~ : WavDecodeOptions) -> Pcm raise AudioError
 ```
 
 `DecodeOptions`：`strict`（默认 true）、`apply_peak_limit`（默认 true）、
-`max_metadata_bytes`（默认 8 MiB）。`DecodedAudio` 包含 f32 mono `Pcm`
+`max_metadata_bytes`（默认 8 MiB）、`synthesis`（默认 `BitExact`，可选
+`Fast` 走 FFT-MDCT）。`DecodedAudio` 包含 f32 mono `Pcm`
 与 `DecodeReport`（`StreamInfo`、限幅前峰值、是否限幅、warnings）。
 
 `StreamInfo.frames` 是元数据声明的 `ceil(samples/hop)`；合成内部还会多算
@@ -163,7 +183,7 @@ pub fn wav_decode(Bytes, options~ : WavDecodeOptions) -> Pcm raise AudioError
 ## 6. 包可用性与目标矩阵（本机实测）
 
 核心库零第三方依赖；`moon.mod` 没有新增 import。`moon test --target all`
-的 59 个测试在 wasm / wasm-gc / js / native 四个目标全部通过。
+的 87 个测试在 wasm / wasm-gc / js / native 四个目标全部通过。
 
 | 包 | 目标 | 说明 |
 |---|---|---|
@@ -179,10 +199,14 @@ M1 不需要任何第三方编解码包（无 `moonwavkit` 等），因此 Q11 �
 
 ### 7.1 官方示例（完整长度，逐样本）
 
-| 样本 | 样本数 | max_abs | 结果 |
-|---|---:|---:|---|
-| `tea.svg`（4.4s，hop 512） | 70400 | 0.0 | 逐比特一致 |
-| `蜡笔小新.svg`（7.509s，hop 1024） | 120150 | 0.0 | 逐比特一致 |
+| 样本 | 样本数 | max_abs（默认） | max_abs（`Fast`） | 结果 |
+|---|---:|---:|---:|---|
+| `tea.svg`（4.4s，hop 512） | 70400 | 0 | 9.54e-7 | 默认逐比特；fast ≤ 1e-6 |
+| `蜡笔小新.svg`（7.509s，hop 1024） | 120150 | 0 | 5.22e-7 | 默认逐比特；fast ≤ 1e-6 |
+
+默认路径与官方 JS 逐比特一致；`Fast`（FFT-MDCT）的残差来自官方解码器
+逐 bin 的 f32 累加噪声——`tools/compare_f32.py` 的 `differing` 计数接近
+全长，但平均误差只有 1e-8 量级。
 
 复现：
 
@@ -196,15 +220,18 @@ bash tools/verify_official.sh
 
 ### 7.2 合成夹具（提交在仓库内）
 
-| 夹具 | hop | samples | 特征 | 金标 |
+| 夹具 | hop | samples | 特征 | max_abs（默认 / `Fast`） |
 |---|---:|---:|---|---|
-| `a-hop512-sparse.svg` | 512 | 4096 | 稀疏 bins + 噪声 | 4096 样本，逐比特一致 |
-| `b-hop1024-dense.svg` | 1024 | 4096 | 稠密 bins + peak 限幅 | 4096 样本，逐比特一致 |
-| `c-hop128-segments.svg` | 128 | 4096 | 3 段 / 33 帧 / 显式 0 | 4096 样本，逐比特一致 |
+| `a-hop512-sparse.svg` | 512 | 4096 | 稀疏 bins + 噪声 | 0 / 4.02e-7 |
+| `b-hop1024-dense.svg` | 1024 | 4096 | 稠密 bins + peak 限幅 | 0 / 1.79e-6（30 ULP，相对峰值 9.8e-7） |
+| `c-hop128-segments.svg` | 128 | 4096 | 3 段 / 33 帧 / 显式 0 | 0 / 3.58e-7 |
 
 金标由官方 JS 解码器生成，内嵌在
-`audio/codeaudio/decode/fixtures/fixtures.mbt`；测试在四个目标上以 `max_abs <= 1e-6`
-断言。另用临时 hop=1536 夹具验证了流式 OLA 路径，结果同样逐比特一致。
+`audio/codeaudio/decode/fixtures/fixtures.mbt`；测试在四个目标上同时断言
+两种模式：默认路径要求 `max_abs = 0`，`Fast` 路径 a/c 用 1e-6、b 用 2e-6。
+b 是满密度 + 限幅前峰值 1.82 的最坏情况，绝对残差 1.79e-6 全部来自官方
+实现自身的 f32 累加顺序。hop=1536 的 FFT 路径由
+`audio/dsp/fft_wbtest.mbt` 与 CLI 抽查覆盖。
 
 ### 7.3 负例
 
@@ -225,7 +252,8 @@ DOCTYPE、`<metadata>` CDATA 包裹。
 ## 8. CLI
 
 ```text
-audio decode  <input.svg|-> [-o out] [--format wav|f32] [--json] [--strict] [--no-peak-limit]
+audio decode  <input.svg|-> [-o out] [--format wav|f32] [--synthesis bitexact|fast]
+                            [--json] [--strict] [--no-peak-limit]
 audio probe   <input.svg|-> [--json]
 audio encode  <input.wav|-> [-o out.svg] [--template tpl.svg] [--rate 16000] [--hop 512]
                             [--q 9] [--max-coeff 96] [--json] [--force]
@@ -276,7 +304,8 @@ XML 错误消息包含 `line X, column Y`，`--json` 同时给出 `line`/`column
 | R-05 满幅方波 | peak = 0.99（≤ 1） |
 | R-06 44.1k 立体声 | 26.38 dB（≥ 20） |
 | 无量化分析/合成往返 | ≥ 90 dB |
-| 官方 JS 解码本仓 SVG（L3） | 与本案解码 `max_abs = 0`；对源 WAV 26.47 dB |
+| 官方 JS 解码本仓 SVG（L3，默认） | 与本案解码 `max_abs = 0`；对源 WAV 26.47 dB |
+| 官方 JS 解码本仓 SVG（L3，`Fast`） | `max_abs = 1.37e-6`，48000 样本中 138 个 i16 差 1 LSB |
 | 确定性 | 同输入两次编码字节一致 |
 
 复现：

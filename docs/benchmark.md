@@ -1,9 +1,191 @@
 # CodeAudio 性能与内存基线
 
-本文件记录 `feat/codeaudio`（M2 完成点 `f6afde4`）的压测环境、方法、
-数字与优化建议。基线代码不修改数值路径；所有数字均可由仓库内脚本重建。
+本文件记录 `feat/codeaudio` 的压测环境、方法、数字与优化建议。第 0 节是
+**FFT-MDCT 优化**（`5f7d331` 之后）的对比与开关说明；第 1–9 节保留优化前
+的完整基线，两轮测量在同一台机器、同一套脚本下完成，可直接对照。
+
+## 0. FFT-MDCT 优化前后对比
+
+### 0.1 改动与开关
+
+解码 IMDCT/OLA 与编码分析 MDCT 的 O(N²) 余弦路径改成了 O(N log N)：
+
+- `audio/dsp/fft.mbt` 新增 `MdctPlan`：把 MDCT/IMDCT 写成半 bin 移位的
+  DFT，一次 M = 2N 点复数 FFT 加前后旋转；M = 2^bits·odd 用 odd 个交错
+  子序列的长度 2^bits 子块 FFT 加一级合并实现，允许的 hop 里 odd ∈ {1,3,9}。
+- 解码：`DecodeOptions.synthesis` 新增两种模式。
+  `BitExact`（**默认**）仍是逐 bin 回写 f32 的 O(N²) 路径，与官方 JS
+  逐比特一致；`Fast` 走 FFT-MDCT，CLI 用 `--synthesis fast` 打开。
+- 编码：`encode_metadata` 直接改走 `analyze_frame_fft`（保留
+  `analyze_frame` 作为参考实现）。编码端没有外部逐比特契约，门禁是
+  SNR/确定性，全部保持通过。
+- 数值约定不变：无 `2/N` 归一化、每样本每帧回一次 f32、peak 整体缩放。
+  变的只是求和顺序，见 0.7。
+
+**为什么默认仍是 `BitExact`**：FFT 改变了 OLA 的求和顺序，与官方 JS
+逐 bin 的 `Math.fround` 累加不再逐比特一致，残差等于参考实现自身的
+f32 累加噪声。实测有两处超过 1e-6（满密度合成夹具 b 1.79e-6、
+L3 往返 1.37e-6 且 48000 样本中 138 个 i16 差 1 LSB）。按“超出容差
+不合入”的约定，默认路径保持金标 `max_abs = 0`，FFT 路径以显式开关提供，
+`docs/codeaudio-spec.md` 与白盒/金标测试同时覆盖两种模式。
+
+### 0.2 三个必测场景（库级 `moon bench --release`，mean）
+
+| 场景 | native | wasm (moonrun) | js (Node) |
+|---|---:|---:|---:|
+| dense hop512 60 s 解码 | 930.78 → **138.75 ms**（6.7×） | 1.80 → **0.365 s**（4.9×） | 2.19 → **0.540 s**（4.1×） |
+| 单音 16 kHz 60 s 编码（已切换） | 1.75 s → **148.28 ms**（11.8×） | 2.01 → **257.34 ms**（7.8×） | 2.20 → **258.32 ms**（8.5×） |
+| dense hop1536 10 s 解码 | 841.34 → **24.88 ms**（33.8×） | 1.06 → **70.04 ms**（15.1×） | 1.00 → **99.01 ms**（10.1×） |
+
+解码两行的“前”是默认 `BitExact` 的实测，“后”是 `--synthesis fast`；
+每个场景这一对数字来自同一次 `moon bench`（bench 名后缀 `-fft`），
+因此不含跨会话漂移。折算实时倍率（16 kHz 单声道）：
+
+| 场景 | native 前 → 后 | wasm 前 → 后 | js 前 → 后 |
+|---|---|---|---|
+| dense h512 60 s 解码 | 64.4× → 432× | 33.3× → 164× | 27.4× → 111× |
+| 单音 60 s 编码 | 34.3× → 405× | 29.9× → 233× | 27.3× → 232× |
+| dense h1536 10 s 解码 | 11.9× → 402× | 9.4× → 143× | 10.0× → 101× |
+
+### 0.3 其余库级场景（native）
+
+默认路径与基线一致（±2%），说明 `BitExact` 没有被改动：
+
+| 场景 | 基线 | 本次默认 | fast |
+|---|---:|---:|---:|
+| dense h512 1 s 解码 | 17.52 ms | 17.17 ms | — |
+| dense h512 10 s 解码 | 157.73 ms | 155.80 ms | — |
+| sparse 单音 1 / 10 / 60 s 解码 | 16.14 / 50.92 / 257.59 ms | 15.60 / 51.17 / 259.23 ms | — |
+| dense hop128 10 s 解码 | 52.26 ms | 51.32 ms | — |
+| dense hop1536 10 s 解码 | 844.37 ms | 841.34 ms | 24.88 ms（33.8×） |
+| dense hop512 60 s 解码 | 947.14 ms | 930.78 ms | 138.75 ms（6.7×） |
+| probe（只解析）10 s | 13.07 ms | 12.74 ms | — |
+| 其中纯 XML 扫描 10 s | 1.62 ms | 1.62 ms | — |
+
+### 0.4 阶段耗时（单帧）
+
+| 阶段 | 优化前 | 优化后 | 倍数 | wasm | js |
+|---|---:|---:|---:|---:|---:|
+| IMDCT + OLA，hop 512 | 449.19 µs | **27.47 µs** | 16.4× | 65.15 µs | 52.51 µs |
+| IMDCT + OLA，hop 1536 | 7.77 ms | **103.95 µs** | 74.8× | 287.02 µs | 165.29 µs |
+| 分析 MDCT，hop 512 | 874.28 µs | **26.05 µs** | 33.6× | 54.37 µs | 49.34 µs |
+| q9 量化 + run 选择 | 46.90 µs | 45.08 µs | 1.0× | 54.15 µs | 59.85 µs |
+| metadata 序列化（188 帧） | 1.13 ms | 1.10 ms | 1.0× | 2.85 ms | 0.72 ms |
+
+hop512 的 IMDCT+OLA 从「512×1024 次乘加 + 逐 bin f32 回写」降到
+「1024 点复数 FFT + 1024 次回写」；hop1536 从「逐帧重建 3072 个余弦」
+降到 3072 点 FFT，所以流式路径的倍数最大（74.8×）。阶段基准里
+`*-naive` 是被替换的旧实现，可在同一进程里直接对照。
+
+优化后的占比（单帧成本 × 帧数折算，native）：
+
+- 解码 dense h512 60 s（1876 帧，fast 138.75 ms）：IMDCT/OLA 51.5 ms（37%）、
+  metadata 解析约 80 ms（57%）、反量化 3.6 ms（2.6%）、其余约 4 ms。
+- 编码单音 60 s（1876 个分析帧，148.28 ms）：量化 + run 选择 84.6 ms（57%）、
+  分析 MDCT 48.9 ms（33%）、序列化 1.1 ms、单声道化与帧缓冲约 5 ms。
+
+瓶颈已从 DSP 变换转移到 **metadata 解析**（解码）与 **q9 量化/run 选择**（编码）。
+
+### 0.5 端到端 CLI（native release）
+
+默认 `BitExact` 的墙钟/内存与基线一致，下表给 `--synthesis fast` 的实测：
+
+| 场景 | 墙钟 默认 → fast | 倍数 | 峰值 RSS 默认 → fast |
+|---|---|---:|---|
+| dense h512 1 s 解码 | 0.027 → 0.012 s | 2.3× | 10.9 → 11.1 MiB |
+| dense h512 10 s 解码 | 0.187 → 0.035 s | 5.3× | 12.3 → 11.0 MiB |
+| dense h512 60 s 解码 | 0.978 → 0.172 s | 5.7× | 42.9 → 42.9 MiB |
+| dense h512 300 s 解码（5×60 s） | 4.920 → 0.863 s | 5.7× | 43.0 → 43.0 MiB |
+| dense h128 10 s 解码 | 0.063 → 0.035 s | 1.8× | 10.9 → 11.1 MiB |
+| dense h1024 10 s 解码 | 0.335 → 0.037 s | 9.1× | **28.5 → 11.0 MiB** |
+| dense h1536 10 s 解码 | 0.871 → 0.038 s | 22.9× | 10.9 → 11.1 MiB |
+| sparse 单音 60 s 解码 | 0.299 → 0.096 s | 3.1× | 23.5 → 22.7 MiB |
+| sparse 静音 60 s 解码 | 0.031 → 0.082 s | 0.4× | 21.3 → 18.2 MiB |
+| encode 单音 16k mono 60 s | 2.044 → 0.250 s | 8.2× | 29.1 → 31.9 MiB |
+| encode 白噪声 16k mono 60 s | 2.755 → 0.387 s | 7.1× | 34.5 → 35.0 MiB |
+| encode 44.1k stereo 单音 60 s | 2.158 → 0.363 s | 5.9× | 76.2 → 76.6 MiB |
+| encode 48k stereo 白噪声 60 s | 2.834 → 0.497 s | 5.7× | 79.1 → 79.3 MiB |
+| probe dense h512 60 s | 0.096 → 0.099 s | 1.0× | 29.8 → 30.0 MiB |
+
+编码行的“默认”也已经是 FFT（编码端没有开关），所以这两列是优化前
+基线 vs 现在的对比。两点说明：
+
+- **hop 1024/1536 的内存**：优化前要建 1024×2048 的余弦矩阵（hop=1024
+  约 16.8 MB），现在只有几张 M 点表，10 s 解码回到进程基线 11 MiB。
+- **静音解码变慢**（0.031 → 0.082 s）：优化前振幅全 0 时 OLA 直接跳过
+  整个 k 循环，几乎零成本；FFT 版本对每帧固定做一次变换。这是拿最坏
+  情况的稳定性换零信号的特例优化，绝对时间仍在 0.1 s 内，修法见第 7 节。
+
+### 0.6 与官方 JS 解码器同场景对比
+
+| 场景 | 本仓 CLI（`--synthesis fast`） | 官方 JS | 比值 |
+|---|---:|---:|---:|
+| dense h512 1 s | 0.012 s | 0.184 s | 15.3× |
+| dense h512 10 s | 0.035 s | 0.404 s | 11.5× |
+| sparse 单音 10 s | 0.025 s | 0.224 s | 9.0× |
+| sparse 单音 60 s | 0.096 s | 0.538 s | 5.6× |
+| sparse 白噪声 60 s | 0.103 s | 1.296 s | 12.6× |
+
+优化前同场景的比值是 5.8× / 2.1× / 3.5× / 1.7× / 1.4×。
+
+### 0.7 正确性（逐样本对照官方 JS）
+
+| 夹具 | 样本数 | 默认 `BitExact` | `Fast` max_abs | `Fast` mean_abs |
+|---|---:|---:|---:|---:|
+| 合成 a（hop 512 稀疏） | 4096 | 0 | 4.02e-7 | — |
+| 合成 b（hop 1024 满密度 + 限幅） | 4096 | 0 | 1.79e-6 | — |
+| 合成 c（hop 128 三段） | 4096 | 0 | 3.58e-7 | — |
+| `tea.svg`（4.4 s，hop 512） | 70400 | 0 | 9.54e-7 | 2.18e-8 |
+| `蜡笔小新.svg`（7.509 s，hop 1024） | 120150 | 0 | 5.22e-7 | 1.65e-8 |
+| L3 往返（本仓编码 → 官方 JS 解码 vs 本仓解码） | 48000 | 0 | 1.37e-6 | 1.06e-7 |
+
+`Fast` 的残差不是算法误差，而是**参考实现自身的 f32 累加噪声**：官方
+JS 在 OLA 里对每个 bin 单独 `Math.fround` 回写（满密度帧每样本 1024 次），
+FFT 版本整帧算完后每样本每帧只回写一次，结果更接近 f64 精确值。因此
+**逐比特一致的性质在 `Fast` 下必然消失**，且残差的上界由参考实现决定，
+任何等价但重排求和顺序的实现都无法低于它。
+
+两处超过 1e-6，按设计 L1 的“相对误差 ≤ 1e-6 或 i16 逐样本一致”也都不
+完全满足：
+
+- 合成夹具 b：1.79e-6 = 30 ULP（f32），相对限幅前峰值 1.82 为 9.8e-7；
+  4096 样本中 14 个 i16 差 1 LSB。
+- L3 往返：1.37e-6，相对峰值 0.55 为 2.5e-6；48000 样本中 138 个 i16
+  差 1 LSB（0.29%，−113 dB）。
+
+这就是默认路径保持 `BitExact` 的原因。若产品能接受「约 1e-6 的 f32
+残差、个别 i16 差 1 LSB」，把 `DecodeOptions::default()` 的 `synthesis`
+改成 `Fast`（或 CLI 默认加 `--synthesis fast`）即可获得 0.2 节的 4–34×。
+
+复现：
+
+```bash
+# 默认（逐比特）
+bash tools/verify_official.sh
+
+# fast 路径
+./_build/native/release/build/cmd/main/main.exe decode fixtures/official/tea.svg \
+  --format f32 --synthesis fast -o /tmp/tea-fast.f32 --force
+python3 tools/compare_f32.py /tmp/moon-sine-codeaudio/tea-gold.f32 /tmp/tea-fast.f32
+```
+
+### 0.8 结论
+
+- FFT-MDCT 的变换本身达标：单帧 IMDCT/OLA 16.4×、流式 74.8×、分析
+  MDCT 33.6×；三个必测场景 fast 路径 native 6.7×/11.8×/33.8×，
+  wasm 4.9×/7.8×/15.1×，js 4.1×/8.5×/10.1×。wasm/js 提升小一些，
+  因为托管后端的分配与 GC 占比更高。
+- 编码端已切换，全部 SNR/确定性门禁通过；解码端默认保持 `BitExact`
+  以满足金标 1e-6，`Fast` 作为显式开关（库选项 + CLI flag）。
+- 变换不再是瓶颈：解码剩下的主要成本是 metadata 解析（57%），编码剩下
+  的主要成本是 q9 量化与 run 选择（57%）。下一步优化应针对这两处，
+  见第 7 节更新后的建议。
+- 峰值内存：fast 路径下 hop 1024/1536 的余弦矩阵消失（10 s 解码从
+  28.5 → 11.0 MiB）；60 s 解码的 43 MiB 与立体声编码的 79 MiB 不变，
+  仍由 XML DOM、系数矩阵与 PCM/重采样缓冲决定。
 
 ## 1. 环境与测量方法
+
 
 ### 1.1 硬件与工具链
 
@@ -237,31 +419,39 @@ wasm / js 的同一拆解（单帧成本）：
 
 ## 7. 瓶颈定位与优化建议
 
-按收益排序（均不需要改动数值路径）：
+以下按收益排序，并标注第 0 节优化之后的现状：
 
-1. **FFT-MDCT（设计 M4）**：解码 IMDCT/OLA 与编码分析 MDCT 都是朴素
-   O(N²)，分别占各自总时间的 89% 与 94%。改成 O(N log N) 是唯一能带来
-   5–10× 量级提升的改动，且必须重新跑官方 JS 逐样本对拍。
-2. **hop > 1024 的流式 OLA**：现路径每帧重建余弦窗，单次乘加成本约为
-   矩阵路径的 2.3 倍。可在内存允许时按 k 分块缓存 `basis`（例如 256 个
-   k 一块，约 6 MB），在速度与峰值内存之间取折中；或为 1152/1536 提供
-   预计算表 + 流式的混合实现。
-3. **元数据解析**：dense 解码中 IR 解析占 7.3%（native）/ 11%（wasm）/
-   17%（js）。`parse_bins` 里 `split(" ")`、`to_owned()` 与逐 run 数组
-   分配可以改为在原始字符串上就地扫描；`extract_audio_payload` 目前会
-   复制整段 SVG，可直接在原文上定位。预计可省 30–50% 的解析时间。
+1. ~~**FFT-MDCT（设计 M4）**~~ **已实现（第 0 节）**：解码 IMDCT/OLA 与
+   编码分析 MDCT 改走 O(N log N)，三个必测场景 fast 路径 native 6.7–34×。
+   编码端已默认切换；解码端因为金标 1e-6 由 `DecodeOptions.synthesis`
+   控制（默认 `BitExact`）。若要默认提速，需要先在 0.7 的残差上做产品
+   取舍；技术上没有既保持逐比特又降低复杂度的办法。剩下的问题是
+   wasm/js 上分配与 GC 的占比，以及下面第 2、3 条。
+2. **q9 量化与 run 选择**（新的编码瓶颈，52%）：`best_row_gain` 会对整帧
+   做 9 次 `quantization_error` 全扫描（9×hop 次开方/乘法），而峰值只在
+   0 dB 附近抖动。可先在一个子集（如每 8 个 bin 取 1 个）上粗搜，再对
+   候选增益精算；或把 10 个量化电平做成查表（precomputed 平方表）避免
+   逐 bin `sqrt`。预计省 30–50% 的量化时间。
+3. **元数据解析**（新的解码瓶颈，57%）：`parse_bins` 里 `split(" ")`、
+   `to_owned()` 与逐 run 数组分配可以改为在原始字符串上就地扫描；
+   `extract_audio_payload` 目前会复制整段 SVG，可直接在原文上定位。
+   预计可省 30–50% 的解析时间。
 4. **编码内存**：`encode_metadata` 保存全部 `spectra`、`mono_samples`
    的 f64 副本与 `signal` 副本。若按 16 帧分段处理并及时释放频谱，
    同时把 `mono_samples` 直接写进 `signal`，60 s 立体声峰值可从约
-   79 MiB 降到约 50 MiB；这是纯内存重组，不影响比特级输出。
+   79 MiB 降到约 50 MiB；这是纯内存重组，不改变数值路径。
 5. **CLI encode 自检**：每次编码都完整解码一遍（约占 CLI 编码时间的
    30–40%）。若提供 `--no-self-check`（默认仍开启），批处理吞吐可再
    提升约 1.4×；是否接受取决于产品对自检的定位。
 6. **解码内存**：dense 60 s 的 43 MiB 中，XML DOM 与 `bins` 系数矩阵占
    大头；流式解析/校验可显著降低长音频峰值，但属于较大改动。
-7. **不建议动的地方**：逐样本 f32 回写、递推余弦、`Math.pow` 反量化都是
-   与官方 JS 逐位对齐的数值路径；任何“优化”都要先证明 `max_abs = 0`
-   的金标对拍仍然成立。
+7. **仍不建议动的地方**：每样本 f32 回写、`Math.pow` 反量化、随机数
+   消耗顺序都是与官方 JS 对齐的数值路径；改动前要先看第 0.7 节的
+   `max_abs`，逐比特一致的性质已经因为 FFT 的求和顺序不再成立。
+8. **静音特例**：优化前振幅全 0 的帧在 OLA 里直接跳过，`Fast` 路径每帧
+   仍做一次 FFT，静音 60 s 解码从 0.031 s 变成 0.082 s。若要找回这
+   50 ms，可以在 `frame_amplitudes` 全零时跳过 `plan.inverse`（输出为 0，
+   语义不变），属于低风险的小改动。
 
 ## 8. 复现
 
@@ -275,11 +465,13 @@ moon build --release --target native cmd/main bench/main
 ./_build/native/release/build/bench/main/main.exe gen /tmp/moon-sine-bench
 
 # 3. 库级 + 阶段级基准
-moon bench --release --target native bench/throughput
+moon bench --release --target native bench/throughput   # 含 decode-*-fft
 moon bench --release --target native audio/codeaudio/decode
 moon bench --release --target native audio/codeaudio/encode
 moon bench --release --target wasm bench/throughput    # moonrun
 moon bench --release --target js   bench/throughput    # Node
+moon bench --release --target wasm audio/codeaudio/decode audio/codeaudio/encode
+moon bench --release --target js   audio/codeaudio/decode audio/codeaudio/encode
 
 # 4. 端到端 CLI + 官方 JS 参照（需先拉官方夹具）
 bash tools/fetch_official_fixtures.sh
@@ -289,7 +481,10 @@ python3 tools/bench_cli.py --fixtures /tmp/moon-sine-bench \
 ```
 
 `tools/bench_cli.py` 会把全部场景写进 `results.json`，并在 stdout 打印
-Markdown 表；本文件中的 CLI 数字来自该 JSON 的中位数。
+Markdown 表；本文件中的 CLI 数字来自该 JSON 的中位数。CLI 默认走
+`BitExact`；0.5 节的 fast 数字来自同一脚本在“FFT 为默认路径”时的一轮
+测量，脚本目前不支持附加参数，复现时给 `decode`/`convert` 加
+`--synthesis fast` 后手工取中位即可。
 
 ## 9. 已知限制
 
