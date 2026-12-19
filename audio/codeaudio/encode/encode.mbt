@@ -117,6 +117,7 @@ fn mono_samples(pcm : @pcm.Pcm) -> Array[Double] {
 
 ///|
 /// 一帧分析 MDCT（含正弦窗与 2/N 缩放），余弦按解码端相同的递推生成。
+/// 这是 O(N²) 参考实现，只用于白盒对拍与基准对照；生产路径走 analyze_frame_fft。
 fn analyze_frame(
   signal : FixedArray[Double],
   offset : Int32,
@@ -138,6 +139,29 @@ fn analyze_frame(
       next = later
     }
     spectrum[k] = sum * scale
+  }
+  spectrum
+}
+
+///|
+/// FFT 版分析 MDCT：加窗后做一次 2N 点变换，再乘 2/N。与 analyze_frame
+/// 只在浮点求和顺序上不同（1e-12 量级），量化后的输出保持稳定。
+fn analyze_frame_fft(
+  signal : FixedArray[Double],
+  offset : Int32,
+  window : FixedArray[Double],
+  plan : @dsp.MdctPlan,
+) -> FixedArray[Double] {
+  let hop = plan.hop
+  let width = 2 * hop
+  let block = FixedArray::make(width, 0.0)
+  for j in 0..<width {
+    block[j] = window[j] * signal[offset + j]
+  }
+  let spectrum = plan.forward(block)
+  let scale = 2.0 / hop.to_double()
+  for k in 0..<hop {
+    spectrum[k] = spectrum[k] * scale
   }
   spectrum
 }
@@ -443,9 +467,10 @@ pub fn encode_metadata(
     signal[hop + i] = mono[i]
   }
   let window = @dsp.sine_window(2 * hop)
+  let plan = @dsp.MdctPlan::new(hop)
   let spectra : Array[FixedArray[Double]] = []
   for frame in 0..<analysis_frames {
-    spectra.push(analyze_frame(signal, frame * hop, window, hop))
+    spectra.push(analyze_frame_fft(signal, frame * hop, window, plan))
   }
   let segment_count = (analysis_frames + 15) / 16
   let segment_gains : Array[Int32] = []
