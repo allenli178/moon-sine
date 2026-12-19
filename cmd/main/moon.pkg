@@ -1,0 +1,5 @@
+// import {
+//   "allenli178/moon-sine" @lib,
+// }
+
+pkgtype(kind: "executable")
