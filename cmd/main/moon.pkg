@@ -1,9 +1,13 @@
 import {
   "allenli178/moon-sine/audio/pcm",
+  "allenli178/moon-sine/audio/resample",
   "allenli178/moon-sine/audio/codeaudio/decode",
+  "allenli178/moon-sine/audio/codeaudio/encode",
   "allenli178/moon-sine/audio/codeaudio/model",
+  "allenli178/moon-sine/audio/codeaudio/profile",
   "allenli178/moon-sine/audio/codeaudio/error" @ca_error,
   "allenli178/moon-sine/audio/container/wav",
+  "moonbitlang/core/math",
   "moonbitlang/core/buffer",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/env",
