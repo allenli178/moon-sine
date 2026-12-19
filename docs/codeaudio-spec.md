@@ -296,3 +296,9 @@ bash tools/verify_encode_oracle.sh
   非静音输入要求 SNR ≥ -3 dB（宽带噪声本身只有约 0 dB，阈值用于捕获对齐/
   序列化错误）；静音输入跳过 SNR，只检查输出峰值。
 - 仍不做流式编码；`moon test --target all` 覆盖库与 CLI 编译。
+
+## 11. 性能基线
+
+压测环境、夹具矩阵、吞吐/内存数字与优化建议见
+[benchmark.md](benchmark.md)。基准脚本位于 `bench/`（库级与阶段级
+`moon bench`）与 `tools/bench_cli.py`（端到端 CLI 与峰值 RSS）。
