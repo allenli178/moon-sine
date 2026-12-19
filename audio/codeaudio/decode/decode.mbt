@@ -541,6 +541,43 @@ fn build_info(track : ParsedTrack) -> @model.StreamInfo {
 }
 
 ///|
+/// 反量化一帧：显式系数走 q9 反量化，未编码 bin 由 legacybg 噪声填充。
+/// 逐 bin 顺序与官方 JS 完全一致（随机数消耗顺序决定输出）。
+fn frame_amplitudes(
+  track : ParsedTrack,
+  frame : Int32,
+  edges : Array[Int32],
+  generator : @noise.NoiseGen,
+  amplitudes : FixedArray[Double],
+) -> Unit {
+  let hop = track.meta.hop
+  let offset = frame * hop
+  let gain = track.gains[frame]
+  let scale = @quant.db_to_amplitude(gain.to_double())
+  for k in 0..<hop {
+    let code = track.bins[offset + k]
+    if code == 0 {
+      amplitudes[k] = 0.0
+    } else {
+      let sign = if code > 0 { 1.0 } else { -1.0 }
+      amplitudes[k] = sign *
+        scale *
+        @math.pow(code.abs().to_double() / 9.0, 2.0)
+    }
+  }
+  for band in 0..<11 {
+    let db = track.noise_values[band][frame]
+    let amplitude = @noise.noise_amplitude(track.meta.noise_gain, db)
+    for k in edges[band]..<edges[band + 1] {
+      if track.bins[offset + k] != 0 {
+        continue
+      }
+      amplitudes[k] = amplitude * generator.next()
+    }
+  }
+}
+
+///|
 fn synthesize(
   track : ParsedTrack,
   options : DecodeOptions,
@@ -557,29 +594,7 @@ fn synthesize(
   let generator = @noise.NoiseGen::new()
   for frame in 0..<frame_count {
     let offset = frame * hop
-    let gain = track.gains[frame]
-    let scale = @quant.db_to_amplitude(gain.to_double())
-    for k in 0..<hop {
-      let code = track.bins[offset + k]
-      if code == 0 {
-        amplitudes[k] = 0.0
-      } else {
-        let sign = if code > 0 { 1.0 } else { -1.0 }
-        amplitudes[k] = sign *
-          scale *
-          @math.pow(code.abs().to_double() / 9.0, 2.0)
-      }
-    }
-    for band in 0..<11 {
-      let db = track.noise_values[band][frame]
-      let amplitude = @noise.noise_amplitude(meta.noise_gain, db)
-      for k in edges[band]..<edges[band + 1] {
-        if track.bins[offset + k] != 0 {
-          continue
-        }
-        amplitudes[k] = amplitude * generator.next()
-      }
-    }
+    frame_amplitudes(track, frame, edges, generator, amplitudes)
     match factor {
       Some(bases) => @dsp.overlap_add_frame(mix, offset, amplitudes, bases)
       None => @dsp.overlap_add_frame_streaming(mix, offset, amplitudes, window)
