@@ -1,0 +1,33 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "allenli178/moon-sine/bench/fixtures"
+
+import {
+  "allenli178/moon-sine/audio/pcm",
+}
+
+// Values
+pub fn all_waveforms() -> Array[Waveform]
+
+pub fn band_edges_bin(Int32, Int32) -> Array[Int32]
+
+pub fn dense_svg(Int32, Int32, Int32) -> String
+
+pub fn parse_waveform(String) -> Waveform?
+
+pub fn waveform_pcm(Waveform, Int32, Int32, Int32) -> @pcm.Pcm
+
+// Errors
+
+// Types and methods
+pub(all) enum Waveform {
+  Silence
+  Tone
+  Sweep
+  WhiteNoise
+  Square
+}
+pub fn Waveform::to_string(Self) -> String
+
+// Type aliases
+
+// Traits

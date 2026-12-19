@@ -5,6 +5,7 @@ import {
   "allenli178/moon-sine/audio/codeaudio/profile",
   "allenli178/moon-sine/audio/codeaudio/quant",
   "moonbitlang/core/math",
+  "moonbitlang/core/bench",
 }
 
 import {

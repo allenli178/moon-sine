@@ -1,0 +1,14 @@
+import {
+  "allenli178/moon-sine/audio/container/wav",
+  "allenli178/moon-sine/audio/codeaudio/decode",
+  "allenli178/moon-sine/audio/codeaudio/encode",
+  "allenli178/moon-sine/audio/codeaudio/profile",
+  "allenli178/moon-sine/bench/fixtures",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/env",
+  "moonbitlang/core/encoding/utf8",
+}
+
+supported_targets = "native"
+
+pkgtype(kind: "executable")

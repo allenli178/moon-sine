@@ -9,6 +9,7 @@ import {
   "allenli178/moon-sine/audio/codeaudio/noise",
   "moonbitlang/core/math",
   "moonbitlang/core/string",
+  "moonbitlang/core/bench",
 }
 
 import {
