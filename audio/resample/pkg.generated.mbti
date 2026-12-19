@@ -1,0 +1,28 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "allenli178/moon-sine/audio/resample"
+
+import {
+  "allenli178/moon-sine/audio/pcm",
+}
+
+// Values
+pub fn resample(@pcm.Pcm, Int32, options? : ResampleOptions) -> @pcm.Pcm raise @pcm.AudioError
+
+// Errors
+
+// Types and methods
+pub(all) struct ResampleOptions {
+  quality : ResampleQuality
+  channels : Int32
+}
+pub fn ResampleOptions::default() -> Self
+
+pub(all) enum ResampleQuality {
+  LowLatency
+  Balanced
+  HighQuality
+}
+
+// Type aliases
+
+// Traits

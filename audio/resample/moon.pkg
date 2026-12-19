@@ -1,0 +1,9 @@
+import {
+  "allenli178/moon-sine/audio/pcm",
+  "moonbitlang/core/math",
+}
+
+import {
+  "allenli178/moon-sine/audio/pcm",
+  "moonbitlang/core/math",
+} for "test"
