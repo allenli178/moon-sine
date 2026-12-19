@@ -8,15 +8,31 @@ pub using @ca_error {type CodeAudioError, type Severity, type Diagnostic}
 pub let audio_namespace : String = "urn:audio-mdct"
 
 ///|
+/// IMDCT/OLA 的合成路径。
+/// - `BitExact`：逐 bin 回写 f32（与官方 JS 的 `Math.fround` 逐位一致），O(N²)。
+/// - `Fast`：FFT-MDCT，O(N log N)，与 JS 的差异只剩参考实现自身的 f32
+///   累加噪声（实测 max_abs ≤ 1.4e-6，见 docs/benchmark.md 第 0 节）。
+pub(all) enum SynthesisMode {
+  BitExact
+  Fast
+}
+
+///|
 pub(all) struct DecodeOptions {
   strict : Bool
   apply_peak_limit : Bool
   max_metadata_bytes : Int32
+  synthesis : SynthesisMode
 }
 
 ///|
 pub fn DecodeOptions::default() -> DecodeOptions {
-  { strict: true, apply_peak_limit: true, max_metadata_bytes: 8 * 1024 * 1024, }
+  {
+    strict: true,
+    apply_peak_limit: true,
+    max_metadata_bytes: 8 * 1024 * 1024,
+    synthesis: SynthesisMode::BitExact,
+  }
 }
 
 ///|
@@ -587,7 +603,14 @@ fn synthesize(
   let length = meta.samples
   let frame_count = track.frame_count
   let edges = meta.profile.band_edges_bin()
-  let factor = if hop <= 1024 { Some(@dsp.mdct_basis(hop)) } else { None }
+  let plan = match options.synthesis {
+    SynthesisMode::Fast => Some(@dsp.MdctPlan::new(hop))
+    SynthesisMode::BitExact => None
+  }
+  let factor = match plan {
+    Some(_) => None
+    None => if hop <= 1024 { Some(@dsp.mdct_basis(hop)) } else { None }
+  }
   let window = @dsp.sine_window(2 * hop)
   let mix : FixedArray[Float] = FixedArray::make(length + 3 * hop, 0.0)
   let amplitudes : FixedArray[Double] = FixedArray::make(hop, 0.0)
@@ -595,9 +618,15 @@ fn synthesize(
   for frame in 0..<frame_count {
     let offset = frame * hop
     frame_amplitudes(track, frame, edges, generator, amplitudes)
-    match factor {
-      Some(bases) => @dsp.overlap_add_frame(mix, offset, amplitudes, bases)
-      None => @dsp.overlap_add_frame_streaming(mix, offset, amplitudes, window)
+    match plan {
+      Some(fast) =>
+        @dsp.overlap_add_frame_fft(mix, offset, amplitudes, fast, window)
+      None =>
+        match factor {
+          Some(bases) => @dsp.overlap_add_frame(mix, offset, amplitudes, bases)
+          None =>
+            @dsp.overlap_add_frame_streaming(mix, offset, amplitudes, window)
+        }
     }
   }
   let samples : FixedArray[Float] = FixedArray::make(length, 0.0)

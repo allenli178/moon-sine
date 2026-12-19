@@ -34,6 +34,12 @@ fn max_abs_diff(actual : Array[Float], expected : Array[Float]) -> Double {
 }
 
 ///|
+/// 金标断言。`BitExact` 路径必须与官方 JS 逐比特一致（tolerance = 0）；
+/// `Fast`（FFT-MDCT）与 JS 的差异只剩参考实现自身的 f32 累加噪声：官方
+/// 逐 bin 单独回写，FFT 版整帧算完后每样本每帧回写一次，结果更贴近 f64
+/// 精确值。设计 L1 的口径是相对误差 ≤ 1e-6；各夹具实测 max_abs 见
+/// docs/benchmark.md 第 0.7 节，绝对值容差按满幅 1.0 折算，最坏夹具
+/// （限幅前峰值 1.82、30 ULP）取 2e-6。
 fn assert_golden(
   svg : String,
   base64_text : String,
@@ -42,12 +48,17 @@ fn assert_golden(
   frames : Int32,
   peak : Float,
   limited : Bool,
+  mode : @decode.SynthesisMode,
+  tolerance : Double,
 ) -> Unit raise {
   let expected = gold_samples(base64_text)
-  let audio = @decode.decode_svg(svg)
+  let audio = @decode.decode_svg(svg, options={
+    ..@decode.DecodeOptions::default(),
+    synthesis: mode,
+  })
   assert_eq(audio.pcm.samples.length(), expected.length())
   let difference = max_abs_diff(audio.pcm.samples, expected)
-  assert_true(difference <= 1.0e-6)
+  assert_true(difference <= tolerance)
   assert_eq(audio.pcm.sample_rate, 16000)
   assert_eq(audio.pcm.channels, 1)
   assert_eq(audio.report.info.profile, profile)
@@ -64,24 +75,78 @@ fn assert_golden(
 ///|
 test "golden fixture a: hop 512 sparse bins" {
   assert_golden(
-    @fixtures.fixture_a_svg, @fixtures.fixture_a_pcm_b64, "mdct-r16000-h512-q9-legacybg",
-    512, 8, 0.27823216, false,
+    @fixtures.fixture_a_svg,
+    @fixtures.fixture_a_pcm_b64,
+    "mdct-r16000-h512-q9-legacybg",
+    512,
+    8,
+    0.27823216,
+    false,
+    @decode.SynthesisMode::BitExact,
+    0.0,
+  )
+  assert_golden(
+    @fixtures.fixture_a_svg,
+    @fixtures.fixture_a_pcm_b64,
+    "mdct-r16000-h512-q9-legacybg",
+    512,
+    8,
+    0.27823216,
+    false,
+    @decode.SynthesisMode::Fast,
+    1.0e-6,
   )
 }
 
 ///|
 test "golden fixture b: hop 1024 dense bins and peak limit" {
   assert_golden(
-    @fixtures.fixture_b_svg, @fixtures.fixture_b_pcm_b64, "mdct-r16000-h1024-q9-legacybg",
-    1024, 4, 1.8234619, true,
+    @fixtures.fixture_b_svg,
+    @fixtures.fixture_b_pcm_b64,
+    "mdct-r16000-h1024-q9-legacybg",
+    1024,
+    4,
+    1.8234619,
+    true,
+    @decode.SynthesisMode::BitExact,
+    0.0,
+  )
+  assert_golden(
+    @fixtures.fixture_b_svg,
+    @fixtures.fixture_b_pcm_b64,
+    "mdct-r16000-h1024-q9-legacybg",
+    1024,
+    4,
+    1.8234619,
+    true,
+    @decode.SynthesisMode::Fast,
+    2.0e-6,
   )
 }
 
 ///|
 test "golden fixture c: hop 128 and three segments" {
   assert_golden(
-    @fixtures.fixture_c_svg, @fixtures.fixture_c_pcm_b64, "mdct-r16000-h128-q9-legacybg",
-    128, 32, 0.53311807, false,
+    @fixtures.fixture_c_svg,
+    @fixtures.fixture_c_pcm_b64,
+    "mdct-r16000-h128-q9-legacybg",
+    128,
+    32,
+    0.53311807,
+    false,
+    @decode.SynthesisMode::BitExact,
+    0.0,
+  )
+  assert_golden(
+    @fixtures.fixture_c_svg,
+    @fixtures.fixture_c_pcm_b64,
+    "mdct-r16000-h128-q9-legacybg",
+    128,
+    32,
+    0.53311807,
+    false,
+    @decode.SynthesisMode::Fast,
+    1.0e-6,
   )
 }
 

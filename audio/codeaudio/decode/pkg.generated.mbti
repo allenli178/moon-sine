@@ -22,8 +22,14 @@ pub(all) struct DecodeOptions {
   strict : Bool
   apply_peak_limit : Bool
   max_metadata_bytes : Int32
+  synthesis : SynthesisMode
 }
 pub fn DecodeOptions::default() -> Self
+
+pub(all) enum SynthesisMode {
+  BitExact
+  Fast
+}
 
 // Type aliases
 pub using @error {type CodeAudioError}

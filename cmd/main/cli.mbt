@@ -20,6 +20,7 @@ struct CliOptions {
   mut hop : Int32
   mut q_levels : Int32
   mut max_coefficients : Int32
+  mut synthesis : String
   mut force : Bool
 }
 
@@ -34,6 +35,7 @@ fn usage() -> String {
   "\n" +
   "  -o, --out <path>          output file, or '-' for stdout\n" +
   "      --format <wav|f32>    decode output format (default: wav)\n" +
+  "      --synthesis <mode>    IMDCT path: bitexact (default) or fast\n" +
   "      --template <path>     SVG template used by encode\n" +
   "      --rate <16000|24000>  encode target sample rate (default: 16000)\n" +
   "      --hop <n>             encode frame hop (default: 512)\n" +
@@ -98,6 +100,7 @@ fn parse_cli(args : Array[String]) -> CliOptions raise CliError {
     hop: 512,
     q_levels: 9,
     max_coefficients: 96,
+    synthesis: "bitexact",
     force: false,
   }
   let mut index = 1
@@ -142,6 +145,13 @@ fn parse_cli(args : Array[String]) -> CliOptions raise CliError {
       if options.max_coefficients <= 0 {
         raise CliError::Bad("invalid --max-coeff: \{value}")
       }
+      index = index + 1
+    } else if arg == "--synthesis" {
+      let value = take_value(args, index, arg)
+      if value != "bitexact" && value != "fast" {
+        raise CliError::Bad("unsupported --synthesis: \{value}")
+      }
+      options.synthesis = value
       index = index + 1
     } else if arg == "--json" {
       options.json = true
@@ -427,6 +437,11 @@ fn decode_options(options : CliOptions) -> @decode.DecodeOptions {
     strict: options.strict,
     apply_peak_limit: !options.no_peak_limit,
     max_metadata_bytes: 8 * 1024 * 1024,
+    synthesis: if options.synthesis == "fast" {
+      @decode.SynthesisMode::Fast
+    } else {
+      @decode.SynthesisMode::BitExact
+    },
   }
 }
 
