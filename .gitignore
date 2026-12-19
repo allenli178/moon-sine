@@ -4,3 +4,7 @@ target/
 target
 .mooncakes/
 .moonagent/
+fixtures/official/
+fixtures/golden/
+.repos/
+__pycache__/
