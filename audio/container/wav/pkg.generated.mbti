@@ -1,0 +1,30 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "allenli178/moon-sine/audio/container/wav"
+
+import {
+  "allenli178/moon-sine/audio/pcm",
+}
+
+// Values
+pub fn wav_decode(Bytes, options? : WavDecodeOptions) -> @pcm.Pcm raise @pcm.AudioError
+
+pub fn wav_encode(@pcm.Pcm, options? : WavEncodeOptions) -> Bytes raise @pcm.AudioError
+
+// Errors
+
+// Types and methods
+pub(all) struct WavDecodeOptions {
+  target_channels : Int32
+  clamp : Bool
+}
+pub fn WavDecodeOptions::default() -> Self
+
+pub(all) struct WavEncodeOptions {
+  format : @pcm.SampleFormat
+  dither : Bool
+}
+pub fn WavEncodeOptions::default() -> Self
+
+// Type aliases
+
+// Traits

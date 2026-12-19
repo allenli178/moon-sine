@@ -1,0 +1,41 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "allenli178/moon-sine/audio/codeaudio/profile"
+
+import {
+  "allenli178/moon-sine/audio/codeaudio/error",
+}
+
+// Values
+pub let allowed_hops : Array[Int32]
+
+pub fn is_allowed_hop(Int32) -> Bool
+
+pub fn is_allowed_rate(Int32) -> Bool
+
+pub fn parse_decimal(String) -> Int32?
+
+// Errors
+
+// Types and methods
+pub(all) enum NoiseMode {
+  LegacyBg
+  None
+}
+
+pub(all) struct Profile {
+  rate : Int32
+  hop : Int32
+  q_levels : Int32
+  noise : NoiseMode
+}
+pub fn Profile::band_edges_bin(Self) -> Array[Int32]
+pub fn Profile::band_edges_hz(Self) -> Array[Int32]
+pub fn Profile::declared_frames(Self, Int32) -> Int32
+pub fn Profile::next_bin_edge(Self, Int32) -> Int32
+pub fn Profile::parse(String) -> Self raise @error.CodeAudioError
+pub fn Profile::synthesis_frames(Self, Int32) -> Int32
+pub fn Profile::to_string(Self) -> String
+
+// Type aliases
+
+// Traits

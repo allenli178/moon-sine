@@ -1,0 +1,11 @@
+import {
+  "allenli178/moon-sine/audio/codeaudio/error" @ca_error,
+}
+
+import {
+  "moonbitlang/core/math",
+}
+
+import {
+  "allenli178/moon-sine/audio/codeaudio/error" @ca_error,
+} for "test"

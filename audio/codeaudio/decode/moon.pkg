@@ -1,0 +1,17 @@
+import {
+  "allenli178/moon-sine/audio/pcm",
+  "allenli178/moon-sine/audio/dsp",
+  "allenli178/moon-sine/audio/codeaudio/profile",
+  "allenli178/moon-sine/audio/codeaudio/model",
+  "allenli178/moon-sine/audio/codeaudio/error" @ca_error,
+  "allenli178/moon-sine/audio/codeaudio/xml",
+  "allenli178/moon-sine/audio/codeaudio/quant",
+  "allenli178/moon-sine/audio/codeaudio/noise",
+  "moonbitlang/core/math",
+  "moonbitlang/core/string",
+}
+
+import {
+  "moonbitlang/core/encoding/base64",
+  "allenli178/moon-sine/audio/codeaudio/decode/fixtures",
+} for "test"

@@ -1,0 +1,23 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "allenli178/moon-sine/audio/codeaudio/decode/fixtures"
+
+// Values
+pub let fixture_a_pcm_b64 : String
+
+pub let fixture_a_svg : String
+
+pub let fixture_b_pcm_b64 : String
+
+pub let fixture_b_svg : String
+
+pub let fixture_c_pcm_b64 : String
+
+pub let fixture_c_svg : String
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

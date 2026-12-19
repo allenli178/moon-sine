@@ -1,0 +1,8 @@
+import {
+  "allenli178/moon-sine/audio/pcm",
+  "moonbitlang/core/buffer",
+}
+
+import {
+  "allenli178/moon-sine/audio/pcm",
+} for "test"

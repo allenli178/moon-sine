@@ -1,0 +1,42 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "allenli178/moon-sine/audio/codeaudio/xml"
+
+// Values
+pub fn parse(String) -> XmlElement raise XmlError
+
+// Errors
+pub(all) suberror XmlError {
+  UnexpectedEof(Int32, Int32)
+  UnexpectedToken(Int32, Int32, String)
+  MismatchedTag(Int32, Int32, String, String)
+  NoRoot
+  MultipleRoots(Int32, Int32)
+  ForbiddenDeclaration(Int32, Int32, String)
+}
+pub fn XmlError::message(Self) -> String
+pub fn XmlError::position(Self) -> (Int32, Int32)
+
+// Types and methods
+pub(all) struct XmlElement {
+  name : String
+  ns : String
+  attrs : Array[(String, String)]
+  children : Array[XmlNode]
+  line : Int32
+  column : Int32
+}
+pub fn XmlElement::attr(Self, String) -> String?
+pub fn XmlElement::element_children(Self) -> Array[Self]
+pub fn XmlElement::find_all(Self, String, String) -> Array[Self]
+pub fn XmlElement::find_first(Self, String, String) -> Self?
+pub fn XmlElement::has_attr(Self, String) -> Bool
+pub fn XmlElement::text_content(Self) -> String
+
+pub(all) enum XmlNode {
+  Element(XmlElement)
+  Text(String)
+}
+
+// Type aliases
+
+// Traits

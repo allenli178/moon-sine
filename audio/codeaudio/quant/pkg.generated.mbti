@@ -1,0 +1,17 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "allenli178/moon-sine/audio/codeaudio/quant"
+
+// Values
+pub fn db_to_amplitude(Double) -> Double
+
+pub fn dequantize(Int32, Int32) -> Double
+
+pub fn quantize(Double, Int32) -> Int32
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

@@ -1,0 +1,35 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "allenli178/moon-sine/audio/codeaudio/decode"
+
+import {
+  "allenli178/moon-sine/audio/codeaudio/error",
+  "allenli178/moon-sine/audio/codeaudio/model",
+}
+
+// Values
+pub let audio_namespace : String
+
+pub fn decode_metadata(String, options? : DecodeOptions) -> @model.DecodedAudio raise @error.CodeAudioError
+
+pub fn decode_svg(String, options? : DecodeOptions) -> @model.DecodedAudio raise @error.CodeAudioError
+
+pub fn probe_svg(String, options? : DecodeOptions) -> @model.StreamInfo raise @error.CodeAudioError
+
+// Errors
+
+// Types and methods
+pub(all) struct DecodeOptions {
+  strict : Bool
+  apply_peak_limit : Bool
+  max_metadata_bytes : Int32
+}
+pub fn DecodeOptions::default() -> Self
+
+// Type aliases
+pub using @error {type CodeAudioError}
+
+pub using @error {type Diagnostic}
+
+pub using @error {type Severity}
+
+// Traits

@@ -1,0 +1,46 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "allenli178/moon-sine/audio/codeaudio/error"
+
+// Values
+
+// Errors
+pub(all) suberror CodeAudioError {
+  MetadataNotFound
+  MetadataTooLarge(Int32)
+  MalformedMetadata(String)
+  UnsupportedProfile(String)
+  UnsupportedQuantizer(Int32)
+  InvalidHop(Int32)
+  InvalidSampleRate(Int32)
+  MissingField(String)
+  BinOutOfRange(Int32)
+  RunTooLong(Int32)
+  RunOutOfBounds(Int32, Int32)
+  RunCrossesBoundary(Int32, Int32)
+  InvalidQuantCode(Int32)
+  FrameCountMismatch(Int32, Int32)
+  SampleCountMismatch(Int32, Int32)
+  SelfCheckFailed(String)
+}
+pub fn CodeAudioError::code(Self) -> String
+pub fn CodeAudioError::message(Self) -> String
+
+// Types and methods
+pub(all) struct Diagnostic {
+  code : String
+  severity : Severity
+  message : String
+  line : Int32
+  column : Int32
+}
+pub fn Diagnostic::new(String, Severity, String, line? : Int32, column? : Int32) -> Self
+
+pub(all) enum Severity {
+  Info
+  Warning
+}
+pub fn Severity::all() -> Array[Self]
+
+// Type aliases
+
+// Traits

@@ -1,0 +1,5 @@
+import {
+  "allenli178/moon-sine/audio/pcm",
+  "allenli178/moon-sine/audio/codeaudio/profile",
+  "allenli178/moon-sine/audio/codeaudio/error" @ca_error,
+}

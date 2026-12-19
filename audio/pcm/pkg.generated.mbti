@@ -1,0 +1,44 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "allenli178/moon-sine/audio/pcm"
+
+// Values
+pub fn float_to_i16(Float) -> Int16
+
+pub fn i16_to_float(Int16) -> Float
+
+// Errors
+pub(all) suberror AudioError {
+  UnsupportedFormat(String)
+  TruncatedInput(Int32, Int32)
+  InvalidHeader(String)
+  UnsupportedChannels(Int32)
+  UnsupportedSampleRate(Int32)
+  EmptyInput
+}
+
+// Types and methods
+pub(all) struct Pcm {
+  sample_rate : Int32
+  channels : Int32
+  samples : Array[Float]
+}
+pub fn Pcm::duration_ms(Self) -> Double
+pub fn Pcm::frames(Self) -> Int32
+pub fn Pcm::new(Int32, Int32, Array[Float]) -> Self raise AudioError
+pub fn Pcm::peak(Self) -> Float
+pub fn Pcm::to_i16_samples(Self) -> Array[Int16]
+
+pub(all) enum SampleFormat {
+  U8
+  I16
+  I24
+  I32
+  F32
+  F64
+}
+pub fn SampleFormat::all() -> Array[Self]
+pub fn SampleFormat::bits_per_sample(Self) -> Int32
+
+// Type aliases
+
+// Traits

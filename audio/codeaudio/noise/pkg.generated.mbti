@@ -1,0 +1,20 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "allenli178/moon-sine/audio/codeaudio/noise"
+
+// Values
+pub let default_seed : UInt32
+
+pub fn noise_amplitude(Double, Double) -> Double
+
+// Errors
+
+// Types and methods
+pub(all) struct NoiseGen {
+  mut state : UInt32
+}
+pub fn NoiseGen::new(seed? : UInt32) -> Self
+pub fn NoiseGen::next(Self) -> Double
+
+// Type aliases
+
+// Traits

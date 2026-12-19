@@ -1,0 +1,21 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "allenli178/moon-sine/audio/dsp"
+
+// Values
+pub fn apply_peak_limit(FixedArray[Float], Double) -> (Float, Bool)
+
+pub fn mdct_basis(Int32) -> Array[FixedArray[Double]]
+
+pub fn overlap_add_frame(FixedArray[Float], Int32, FixedArray[Double], Array[FixedArray[Double]]) -> Unit
+
+pub fn overlap_add_frame_streaming(FixedArray[Float], Int32, FixedArray[Double], FixedArray[Double]) -> Unit
+
+pub fn sine_window(Int32) -> FixedArray[Double]
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits
