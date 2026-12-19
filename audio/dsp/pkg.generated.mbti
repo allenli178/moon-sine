@@ -8,6 +8,8 @@ pub fn mdct_basis(Int32) -> Array[FixedArray[Double]]
 
 pub fn overlap_add_frame(FixedArray[Float], Int32, FixedArray[Double], Array[FixedArray[Double]]) -> Unit
 
+pub fn overlap_add_frame_fft(FixedArray[Float], Int32, FixedArray[Double], MdctPlan, FixedArray[Double]) -> Unit
+
 pub fn overlap_add_frame_streaming(FixedArray[Float], Int32, FixedArray[Double], FixedArray[Double]) -> Unit
 
 pub fn sine_window(Int32) -> FixedArray[Double]
@@ -15,6 +17,23 @@ pub fn sine_window(Int32) -> FixedArray[Double]
 // Errors
 
 // Types and methods
+pub struct MdctPlan {
+  hop : Int32
+  size : Int32
+  block : Int32
+  odd : Int32
+  bits : Int32
+  cos_table : FixedArray[Double]
+  sin_table : FixedArray[Double]
+  rot_cos : FixedArray[Double]
+  rot_sin : FixedArray[Double]
+  theta_cos : FixedArray[Double]
+  theta_sin : FixedArray[Double]
+  bitrev : FixedArray[Int32]
+}
+pub fn MdctPlan::forward(Self, FixedArray[Double]) -> FixedArray[Double]
+pub fn MdctPlan::inverse(Self, FixedArray[Double]) -> FixedArray[Double]
+pub fn MdctPlan::new(Int32) -> Self
 
 // Type aliases
 
