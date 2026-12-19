@@ -225,20 +225,74 @@ DOCTYPE、`<metadata>` CDATA 包裹。
 ## 8. CLI
 
 ```text
-audio decode <input.svg|-> [-o out] [--format wav|f32] [--json] [--strict] [--no-peak-limit]
-audio probe  <input.svg|-> [--json]
+audio decode  <input.svg|-> [-o out] [--format wav|f32] [--json] [--strict] [--no-peak-limit]
+audio probe   <input.svg|-> [--json]
+audio encode  <input.wav|-> [-o out.svg] [--template tpl.svg] [--rate 16000] [--hop 512]
+                            [--q 9] [--max-coeff 96] [--json] [--force]
+audio convert <input> <output> [--json] [--force]
 ```
 
-退出码：`0` 成功；`1` 用法错误；`2` metadata 不存在；`3` XML/metadata
-畸形或超限；`4` 契约/校验失败；`6` IO 失败。XML 错误消息包含
-`line X, column Y`，`--json` 同时给出 `line`/`column` 字段。
+退出码（与设计文档 8.3 一致）：`0` 成功；`2` 用法/选项错误；`3` 输入不可读；
+`4` 容器或元数据畸形；`5` 不支持的格式/profile/参数；`6` 解码或语义校验失败；
+`7` 编码失败或自检不达标；`8` 输出写失败或已存在且未加 `--force`；`9` 内部错误。
+XML 错误消息包含 `line X, column Y`，`--json` 同时给出 `line`/`column` 字段。
 
-## 9. 已知边界（M1 不做）
+## 9. M2：从 WAV 编码
 
-- 只实现 M1：不做 `sine/m4a/ogg` 等格式适配器、不做转码/响度/声道/采样率转换。
-- 不做流式解码；metadata 一次性解析，上限 8 MiB（可配置）。
-- XML 扫描器只支持默认命名空间，不支持 `xmlns:prefix` 限定名；拒绝
-  DOCTYPE/ENTITY（与官方一致）。
-- `hop > 1024` 使用 O(hop) 内存的流式 OLA，避免 `hop=1536` 时约 75 MB
-  的 basis 缓存；速度换内存，数值仍与官方一致。
-- wasm-gc/js CLI 不支持文件 IO；库本身在四个目标上可用。
+### 9.1 重采样（`audio/resample`）
+
+- 多相 Kaiser 窗 sinc FIR；`Balanced` 每相 64 taps、β=8.6，`LowLatency` 32、
+  `HighQuality` 128。
+- 截止 `0.45·min(fs_in, fs_out)`，两端零延拓，输出帧数
+  `ceil(N_in·fs_out/fs_in)`；同速率直通（逐样本复制）。
+- 立体声下混 `(L+R)/2`（`ResampleOptions.channels = 1`）。
+- 实测：1 kHz 44.1k/48k → 16k 的 SNR 均 > 60 dB；12 kHz 输入抑制 > 60 dB。
+
+### 9.2 编码（`audio/codeaudio/encode`）
+
+- 帧对齐：`z = [0]*(hop) ++ x ++ 尾部补零`，`z` 长度 `F·hop + 2·hop`；
+  分析帧与解码端合成帧一一对应（解码输出 `mix[hop+i]`）。
+- 分析 MDCT 缩放 `2/N`，余弦与解码端相同的递推路径；不加窗后再乘窗。
+- 增益：格式只接受**整数 dB**（官方 `integer()` 校验），因此每行围绕
+  `20·log10(peak)` 在 ±4 dB 内搜索整数增益，取系数域平方误差最小者；
+  段增益取段内首行增益，行偏移可正可负（`[-260, 260]` 内）。
+- q9 量化与 run 选择：预算 96 系数/帧、最多 8 个 run、run ≤ 16、
+  不跨 `hop/16`、`hop/4`、`hop/2`、`hop`。
+- 噪声包络：只统计未显式编码（`q=0`）的 bin；每段 11 个 knot，存
+  `20·log10(residual_rms / noiseGain)`（解码端 `noiseGain·10^(dB/20)` 即 RMS）。
+- 序列化：CDATA 内容按官方结构包一层
+  `<svg><metadata><audio …></audio></metadata></svg>`，保证官方 JS 解码器
+  能直接解析；元数据内不出现 `]]>`。
+- 时间戳：只用 `hop/rate` 可精确表示的十进制（≤7 位小数）；例如
+  `rate=24000, hop=512` 无法表示，编码前即报 `UnsupportedProfile`（退出 5）。
+
+### 9.3 实测验收
+
+| 项 | 结果 |
+|---|---|
+| R-01 440 Hz 3 s | 26.47 dB（≥ 24） |
+| R-02 20 Hz–7.9 kHz 扫频 | 最差 23.66 dB（≥ 18） |
+| R-04 静音 | 全零样本 |
+| R-05 满幅方波 | peak = 0.99（≤ 1） |
+| R-06 44.1k 立体声 | 26.38 dB（≥ 20） |
+| 无量化分析/合成往返 | ≥ 90 dB |
+| 官方 JS 解码本仓 SVG（L3） | 与本案解码 `max_abs = 0`；对源 WAV 26.47 dB |
+| 确定性 | 同输入两次编码字节一致 |
+
+复现：
+
+```bash
+bash tools/verify_encode_oracle.sh
+```
+
+## 10. 已知边界（M2 之后）
+
+- 整数 dB 增益是格式硬约束（官方解析器只认整数），0.1 dB 的
+  `gain_step_db` 只用于估计增益的取整步长，最终仍落到 1 dB 网格。
+- `rate=24000` 只能配 `hop` 有 3 因子的组合（192/384/576/768/1152/1536）；
+  128/256/512/1024 的时间戳不是有限小数。
+- CLI 的 `encode`/`convert` 只处理 WAV 输入；其他容器留给适配器里程碑。
+- 编码自检：结构字段（profile/rate/hop/samples/frames）必须一致、峰值 ≤ 1，
+  非静音输入要求 SNR ≥ -3 dB（宽带噪声本身只有约 0 dB，阈值用于捕获对齐/
+  序列化错误）；静音输入跳过 SNR，只检查输出峰值。
+- 仍不做流式编码；`moon test --target all` 覆盖库与 CLI 编译。
